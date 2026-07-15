@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Henrik's shop - Prototype</title>
+    <style>
+        body { background-color: #121214; color: #e0e0e6; font-family: 'Helvetica Neue', Arial, sans-serif; margin: 0; padding: 20px; }
+        .container { max-width: 800px; margin: 0 auto; background: #1a1a1e; border: 1px solid #333; padding: 20px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.5); }
+        h1 { color: #ff3366; text-shadow: 0 0 10px rgba(255,51,102,0.3); font-size: 24px; margin-top: 0; }
+
+        .status-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; background: #22222a; padding: 15px; border-radius: 6px; border-left: 4px solid #ff3366; margin-bottom: 20px; font-size: 14px; }
+        .status-item { margin-bottom: 5px; }
+        .highlight { color: #00ffcc; font-weight: bold; }
+        .alert-text { color: #ff3366; font-weight: bold; }
+
+        .tabs { display: flex; border-bottom: 2px solid #333; margin-bottom: 20px; }
+        .tab-btn { background: none; border: none; color: #888; padding: 10px 20px; cursor: pointer; font-size: 16px; font-weight: bold; }
+        .tab-btn.active { color: #ff3366; border-bottom: 2px solid #ff3366; background: #22222a; border-radius: 4px 4px 0 0; }
+        .tab-content { display: none; min-height: 250px; background: #1e1e24; padding: 15px; border-radius: 6px; }
+        .tab-content.active { display: block; }
+
+        .flex-container { display: flex; gap: 20px; }
+        .half-width { flex: 1; background: #25252d; padding: 10px; border-radius: 4px; }
+
+        ul { list-style: none; padding: 0; margin: 0; }
+        li { padding: 8px; background: #2a2a35; margin-bottom: 5px; border-radius: 4px; display: flex; justify-content: space-between; align-items: center; font-size: 14px; }
+        button { background: #333344; color: #fff; border: 1px solid #555; padding: 6px 12px; border-radius: 4px; cursor: pointer; transition: 0.2s; }
+        button:hover { background: #ff3366; border-color: #ff3366; }
+        button:disabled { background: #222; color: #555; border-color: #333; cursor: not-allowed; }
+        .action-btn-large { width: 100%; padding: 15px; font-size: 18px; font-weight: bold; background: #22c55e; border-color: #22c55e; margin-top: 15px; }
+        .action-btn-large:hover { background: #16a34a; border-color: #16a34a; }
+
+        .log-window { height: 120px; overflow-y: auto; background: #09090b; border: 1px solid #333; padding: 10px; border-radius: 4px; font-family: monospace; font-size: 13px; color: #a1a1aa; margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>ヘンリクの店舗経営 (借金完済SLG Prototype)</h1>
+
+    <div class="status-grid">
+        <div>
+            <div class="status-item">日数: <span id="p-day" class="highlight">1</span> / 30 日</div>
+            <div class="status-item">所持金: $<span id="p-gold" class="highlight">100</span></div>
+            <div class="status-item">Lv: <span id="p-level">1</span> (Exp: <span id="p-sales">0</span>/100)</div>
+        </div>
+        <div>
+            <div class="status-item">借金元金: $<span id="p-principal" class="alert-text">1000000</span></div>
+            <div class="status-item">積立利息: $<span id="p-interest" class="alert-text">0</span></div>
+            <div class="status-item">警戒度: <span id="p-alert" class="alert-text">0</span> / 100</div>
+        </div>
+        <div>
+            <div class="status-item">体力: <span id="p-hp" class="highlight">10</span> / <span id="p-maxhp">10</span></div>
+            <div class="status-item">交渉力: <span id="p-neg" class="highlight">1</span></div>
+            <div class="status-item">店人気度: <span id="p-pop">0</span> / 100</div>
+        </div>
+    </div>
+
+    <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab('tab-shop')">経営</button>
+        <button class="tab-btn" onclick="switchTab('tab-explore')">探索</button>
+        <button class="tab-btn" onclick="switchTab('tab-buy')">仕入</button>
+        <button class="tab-btn" onclick="switchTab('tab-debt')">組織</button>
+        <button class="tab-btn" onclick="switchTab('tab-craft')">加工</button>
+        <button class="tab-btn" onclick="switchTab('tab-other')">その他</button>
+    </div>
+
+    <div id="tab-shop" class="tab-content active">
+        <p style="font-size:13px; color:#aaa;">開店前に、在庫から店舗の棚へアイテムを並べてください。棚スロット数: <span id="shop-slots">0</span> / <span id="max-slots">0</span></p>
+        <div class="flex-container">
+            <div class="half-width">
+                <h3>倉庫の在庫</h3>
+                <ul id="inventory-list"></ul>
+            </div>
+            <div class="half-width">
+                <h3>店舗の棚（販売用）</h3>
+                <ul id="shelf-list"></ul>
+            </div>
+        </div>
+        <button class="action-btn-large" id="btn-open" onclick="openShop()">▶ 店舗を開店する（本日終了）</button>
+    </div>
+
+    <div id="tab-explore" class="tab-content">
+        <h3>探索エリア選択</h3>
+        <p>体力を消費して物資を調達します。探索を行うとその日は終了します。</p>
+        <ul>
+            <li>
+                <div><strong>草原</strong> (消費体力: 10) <br><small>安全な自然の恵み。山菜、キノコ、木苺など</small></div>
+                <button onclick="explore('grass')">探索する</button>
+            </li>
+            <li>
+                <div><strong>廃墟</strong> (消費体力: 20) <br><small>戦前の生活雑貨。鉄鍋、ぬいぐるみ、椅子など</small></div>
+                <button onclick="explore('ruins')">探索する</button>
+            </li>
+            <li>
+                <div><strong>住宅（空き巣）</strong> (消費体力: 30) <br><small>高リスク高リターン。腕時計や宝石など（盗品）</small></div>
+                <button onclick="explore('house')">探索する</button>
+            </li>
+        </ul>
+    </div>
+
+    <div id="tab-buy" class="tab-content">
+        <h3>物資の仕入れ</h3>
+        <div class="flex-container">
+            <div class="half-width">
+                <h4>問屋</h4>
+                <p><small>所持金を消費して安全な品を仕入れます。</small></p>
+                <ul>
+                  <li>
+                    <span>ミルク / $2</span>
+                    <div>
+                      <button onclick="buyItem('wholesale', 'milk', 2, 1)">1個</button>
+                      <button onclick="buyItem('wholesale', 'milk', 2, 10)">10個</button>
+                      <button onclick="buyItem('wholesale', 'milk', 2, 100)">100個</button>
+                    </div>
+                  </li>
+                  <li>
+                    <span>お皿 / $8</span>
+                    <div>
+                      <button onclick="buyItem('wholesale', 'plates', 8, 1)">1個</button>
+                      <button onclick="buyItem('wholesale', 'plates', 8, 10)">10個</button>
+                      <button onclick="buyItem('wholesale', 'plates', 8, 100)">100個</button>
+                    </div>
+                  </li>
+                  <li>
+                    <span>ぬいぐるみ / $10</span>
+                    <div>
+                      <button onclick="buyItem('wholesale', 'stuffed', 15, 1)">1個</button>
+                      <button onclick="buyItem('wholesale', 'stuffed', 15, 10)">10個</button>
+                      <button onclick="buyItem('wholesale', 'stuffed', 15, 100)">100個</button>
+                    </div>
+                  </li>
+                  <li>
+                    <span>鉄鍋 / $20</span>
+                    <div>
+                      <button onclick="buyItem('wholesale', 'iron_pan', 20, 1)">1個</button>
+                      <button onclick="buyItem('wholesale', 'iron_pan', 20, 10)">10個</button>
+                      <button onclick="buyItem('wholesale', 'iron_pan', 20, 100)">100個</button>
+                    </div>
+                  </li>
+                  <li>
+                    <span>工具 / $40</span>
+                    <div>
+                      <button onclick="buyItem('wholesale', 'tools', 40, 1)">1個</button>
+                      <button onclick="buyItem('wholesale', 'tools', 40, 10)">10個</button>
+                      <button onclick="buyItem('wholesale', 'tools', 40, 100)">100個</button>
+                    </div>
+                  </li>
+                </ul>
+            </div>
+            <div class="half-width">
+            <h3>ブローカー</h3>
+            <p><small>営業終了時にランダムで在庫が少しずつ入荷します（最大10個保持）。</small></p>
+            <ul>
+                <li>
+                    <span>腕時計 (残: <span id="stock-watch" class="highlight">0</span>個) / $100</span>
+                    <button id="btn-buy-watch-1" onclick="buyItem('limited', 'watch', 100, 1)">購入</button>
+                </li>
+                <li>
+                    <span>指輪 (残: <span id="stock-ring" class="highlight">0</span>個) / $150</span>
+                    <button id="btn-buy-ring-1" onclick="buyItem('limited', 'ring', 150, 1)">購入</button>
+                </li>
+                <li>
+                    <span>宝石 (残: <span id="stock-jewelry" class="highlight">0</span>個) / $300</span>
+                    <button id="btn-buy-jewelry-1" onclick="buyItem('limited', 'jewelry', 300, 1)">購入</button>
+                </li>
+            </ul>
+            </div>
+        </div>
+    </div>
+
+    <div id="tab-debt" class="tab-content">
+        <h3>マフィアへの返済</h3>
+        <p>30日ごとに元金の10%が利息として積み上がります。<br>利息から優先して返済されます。</p>
+        <div style="background:#222; padding:15px; border-radius:4px; margin-bottom:15px;">
+            現在の総借金額: <span id="debt-total" class="alert-text">$1,000,000</span>
+        </div>
+        <button onclick="payDebt(1000)">$1,000 返済する</button>
+        <button onclick="payDebt(5000)" style="margin-left: 7px;">$5,000 返済する</button>
+        <button onclick="payDebt(10000)" style="margin-top: 10px;">$10,000 返済する</button>
+        <button onclick="payDebt(100000)" style="margin-top: 10px;">$100,000 返済する</button>
+        
+        <h3 style="margin-top:20px;">マフィアに借入</h3>
+        <p>店の運転資金としてマフィアに金を借りることができます。</p>
+        <button onclick="incurDebt(1000)">$1,000 借り入れる</button>
+        <button onclick="incurDebt(5000)" style="margin-left: 7px;">$5,000 借り入れる</button>
+        <button onclick="incurDebt(10000)" style="margin-top: 10px;">$10,000 借り入れる</button>
+        <button onclick="incurDebt(100000)" style="margin-top: 10px;">$100,000 借り入れる</button>
+
+        <hr style="margin-top: 20px; border-color: #444;">
+        <h3 style="color: #ff3366;">仕入れ（裏）</h3>
+        <p>所持金を消費する代わりに借金に上乗せします。<br>仕入れると警察の警戒度が上昇します。</p>
+            <div class="half-width">
+                <ul>
+                  <li>
+                    <span>密造酒 (元金+$15)</span>
+                    <div>
+                      <button onclick="buyItem('mafia', 'moonshine', 15, 1)">1個</button>
+                      <button onclick="buyItem('mafia', 'moonshine', 15, 10)">10個</button>
+                    </div>
+                  </li>
+                  <li>
+                    <span>腕時計 (元金+$50)</span>
+                    <div>
+                      <button onclick="buyItem('mafia', 'watch', 50, 1)">1個</button>
+                      <button onclick="buyItem('mafia', 'watch', 50, 10)">10個</button>
+                    </div>
+                  </li>
+                  <li>
+                    <span>薬品 (元金+$100)</span>
+                    <div>
+                      <button onclick="buyItem('mafia', 'drugs', 100, 1)">1個</button>
+                      <button onclick="buyItem('mafia', 'drugs', 100, 10)">10個</button>
+                    </div>
+                  </li>
+                </ul>
+            </div>
+
+        <hr style="margin-top: 30px; border-color: #444;">
+        <h3 style="color: #ff3366; margin-top: 20px;">物資の横流し</h3>
+        <p style="margin-bottom: 10px;">
+            倉庫のアイテムをマフィアの裏ルートで処分します。<br>
+            本来の価値の <strong>20%</strong> で買い叩かれますが、即座に現金化できます。
+        </p>
+        
+        <div style="background: #222; padding: 15px; border-radius: 5px; border: 1px solid #333;">
+            <select id="mafia-sell-select" style="padding: 6px; background: #111; color: #fff; border: 1px solid #444; width: 60%; max-width: 300px;">
+            </select>
+            
+            <div style="margin-top: 10px;">
+                <button onclick="sellToMafia(10)" style="background-color: #16160e; padding: 6px 12px; border: 1px solid #f3f3f3;">10個流す</button>
+                <button onclick="sellToMafia('all')" style="background-color: #16160e; padding: 6px 12px; border: 1px solid #f3f3f3; margin-left: 5px;">全譲渡</button>
+            </div>
+        </div>
+    </div>
+    
+    <div id="tab-craft" class="tab-content">
+    <h3>調理・工作（アイテム加工）</h3>
+    <p>手持ちの素材を加工して、より価値の高い商品を作ります。</p>
+    <ul id="craft-recipe-list">
+        <li>
+            <div>
+                <strong>どんぐりクッキー</strong><br>
+                <small>必要素材：どんぐり×2</small>
+            </div>
+            <button onclick="craftItem('acorn_cookies')">作る</button>
+        </li>
+        <li>
+            <div>
+                <strong>マロンクリーム</strong><br>
+                <small>必要素材：栗×2、ミルク×1</small>
+            </div>
+            <button onclick="craftItem('chestnut_spread')">作る</button>
+        </li>
+        <li>
+            <div>
+                <strong>シチュー</strong><br>
+                <small>必要素材：山菜×1、香草×1、食用キノコ×1、鹿肉×1</small>
+            </div>
+            <button onclick="craftItem('stew')">作る</button>
+        </li>
+        <li>
+            <div>
+                <strong>椅子</strong><br>
+                <small>必要素材：木材×2</small>
+            </div>
+            <button onclick="craftItem('chair')">作る</button>
+        </li>
+        <li>
+            <div>
+                <strong>密造酒 <span style="color:#ff3366;">[違法]</span></strong><br>
+                <small>必要素材：木苺×20</small>
+            </div>
+            <button onclick="craftItem('moonshine')">作る</button>
+        </li>
+        <li>
+            <div>
+                <strong>密造銃 <span style="color:#ff3366;">[違法]</span></strong><br>
+                <small>必要素材：木材×1、鉄パイプ×1、工具×1</small>
+            </div>
+            <button onclick="craftItem('zip_gun')">作る</button>
+        </li>
+    </ul>
+    </div>
+
+    <div id="tab-other" class="tab-content">
+        <button onclick="exportSaveString()">セーブコードを発行する</button>
+        <button onclick="let code = prompt('保存したセーブコードを入力してください:'); importSaveString(code);" style="margin-top: 10px;">セーブコードを読み込む</button>
+
+        <h3 style="margin-top:30px;">一日を終える</h3>
+        <p>営業せずに1日休みます</p>
+        <button onclick="dayOff()">休む</button>
+
+        <h3 style="margin-top:20px;">店舗拡張</h3>
+        <p>店の規模を拡大し、棚のスロット数を増やします。</p>
+        <div id="shop-upgrade-info"></div>
+        <button id="btn-upgrade" onclick="upgradeShop()" style="margin-top: 10px;">店を改装する</button>
+
+        <h3 style="margin-top:20px;">リスク管理</h3>
+        <p>コネや金を使って、リスクをコントロールします。</p>
+        <div style="margin-bottom: 10px; font-size: 14px;">
+            営業許可：<span id="permit-info" style="font-weight:bold;">なし</span>
+        </div>
+        <button id="btn-reset-alert" onclick="buyInfo()">情報屋を買収する (費用: $10,000) <br><small>即座に警戒度を0にリセット</small></button>
+        <button id="btn-buy-permit" onclick="buyPermit()" style="margin-top: 10px;">営業許可証を購入 (費用: $20,000) <br><small>30日間、警察の罰金イベントを完全に回避</small></button>
+    </div>
+
+    <div id="lvl-up-box" style="display:none; background:#ff3366; color:#fff; padding:15px; border-radius:6px; margin-top:20px; font-weight:bold;">
+        【LEVEL UP!】ヘンリクが成長した。強化する能力を選んでください：
+        <button onclick="chooseGrow('hp')" style="background:#fff; color:#000; margin-left:10px;">最大体力 +10</button>
+        <button onclick="chooseGrow('neg')" style="background:#fff; color:#000; margin-left:10px;">交渉力 +1</button>
+    </div>
+
+    <div class="log-window" id="log">1日目: マフィアの隠れ家を荒らした代償は重い。空き店舗で商売を始めろとのことだ。</div>
+</div>
+
+<script>
+const ITEM_MASTER = {
+    acorns:{ name: "どんぐり", price: 1.2,  isIllegal: false },
+    raspberry:{ name: "木苺", price: 1.5,  isIllegal: false },
+    sansai:   { name: "山菜", price: 1.8,  isIllegal: false },
+    harbs:{ name: "香草", price:2 ,  isIllegal: false },
+    chestnut:{ name: "栗", price: 2.2,  isIllegal: false },
+    milk: { name: "ミルク", price: 3,  isIllegal: false },
+    mushroom: { name: "食用キノコ", price: 3,  isIllegal: false },
+    venison:{ name: "鹿肉", price: 5,  isIllegal: false },
+    lumber:   { name: "木材", price: 10,  isIllegal: false },
+    steel_pipe:{ name: "鉄パイプ", price: 3,  isIllegal: false },
+    acorn_cookies:{ name: "どんぐりクッキー", price: 8,  isIllegal: false },
+    secondhand_clothes:{ name: "古着", price: 8,  isIllegal: false },
+    plates:{ name: "お皿", price: 10,  isIllegal: false },
+    stuffed:  { name: "ぬいぐるみ", price: 15,  isIllegal: false },
+    chestnut_spread:   { name: "マロンクリーム", price: 20,  isIllegal: false },
+    iron_pan: { name: "鉄鍋", price: 25,  isIllegal: false },
+    stew: { name: "シチュー", price: 30,  isIllegal: false },
+    chair:    { name: "椅子", price: 40,  isIllegal: false },
+    tools:    { name: "工具", price: 50,  isIllegal: false },
+    junk:    { name: "無価値な盗品", price: 1, isIllegal: true },
+    moonshine:    { name: "密造酒", price: 100, isIllegal: true },
+    watch:    { name: "腕時計", price: 150, isIllegal: false },
+    stolen_watch:    { name: "腕時計", price: 150, isIllegal: true },
+    zip_gun:    { name: "密造銃", price: 200, isIllegal: true },
+    ring:    { name: "指輪", price: 200, isIllegal: false },
+    stolen_ring:    { name: "指輪", price: 200, isIllegal: true },
+    drugs:    { name: "密輸薬品", price: 300, isIllegal: true },
+    jewelry:  { name: "宝石", price: 600, isIllegal: false },
+    stolen_jewelry:  { name: "宝石", price: 600, isIllegal: true }
+};
+
+const CRAFT_RECIPES = {
+    acorn_cookies: {
+        name: "どんぐりクッキー",
+        materials: { acorns: 2 }
+    },
+    chestnut_spread: {
+        name: "マロンクリーム",
+        materials: { chestnut: 2, milk: 1 }
+    },
+    stew: {
+        name: "シチュー",
+        materials: { sansai: 1, harbs: 1, mushroom: 1, venison: 1 }
+    },
+    chair: {
+        name: "椅子",
+        materials: { lumber: 2 }
+    },
+    moonshine: {
+        name: "密造酒",
+        materials: { raspberry: 20 }
+    },
+    zip_gun: {
+        name: "密造銃",
+        materials: { lumber: 1, steel_pipe: 1 , tools: 1 }
+    }
+};
+
+let player = {
+    gold: 0, principal: 1000000, interest: 0, day: 1,
+    level: 1, totalSalesCount: 0, hp: 10, maxHp: 10, negotiation: 0,
+    popularity: 10, shopSize: 1, alertLevel: 0, permitDays: 0,
+    legalSalesCount: 0, illegalSalesCount: 0
+};
+
+let inventory = { mushroom: 2, iron_pan: 1 };
+let shelf = {};
+let storeStock = { watch: 0, ring: 0, jewelry: 0 };
+
+function updateUI() {
+    document.getElementById('p-day').textContent = player.day;
+    document.getElementById('p-gold').textContent = player.gold;
+    document.getElementById('p-level').textContent = player.level;
+    document.getElementById('p-sales').textContent = player.totalSalesCount;
+    document.getElementById('p-principal').textContent = player.principal.toLocaleString();
+    document.getElementById('p-interest').textContent = player.interest.toLocaleString();
+    document.getElementById('p-alert').textContent = player.alertLevel;
+    document.getElementById('p-hp').textContent = player.hp;
+    document.getElementById('p-maxhp').textContent = player.maxHp;
+    document.getElementById('p-neg').textContent = player.negotiation;
+    document.getElementById('p-pop').textContent = player.popularity;
+    document.getElementById('debt-total').textContent = "$" + (player.principal + player.interest).toLocaleString();
+
+    let currentSlots = Object.values(shelf).reduce((a, b) => a + b, 0);
+    let maxSlots = player.shopSize * 20;
+    document.getElementById('shop-slots').textContent = currentSlots;
+    document.getElementById('max-slots').textContent = maxSlots;
+
+    let upgradeCost = player.shopSize * 2000;
+    if(player.shopSize < 5) {
+        document.getElementById('shop-upgrade-info').innerHTML = `現在の規模: ${player.shopSize} (次への改装費用: $${upgradeCost})`;
+        document.getElementById('btn-upgrade').disabled = player.gold < upgradeCost;
+    } else {
+        document.getElementById('shop-upgrade-info').textContent = "店舗規模は最大(5)です。";
+        document.getElementById('btn-upgrade').style.display = "none";
+    }
+
+    renderList('inventory-list', inventory, true);
+    renderList('shelf-list', shelf, false);
+
+    const permitEl = document.getElementById('permit-info');
+    if (player.permitDays > 0) {
+        permitEl.textContent = `残り ${player.permitDays} 日`;
+        permitEl.style.color = "#00ffcc";
+    } else {
+        permitEl.textContent = "なし";
+        permitEl.style.color = "#ff3366";
+    }
+    document.getElementById('btn-reset-alert').disabled = player.gold < 10000;
+    document.getElementById('btn-buy-permit').disabled = player.gold < 20000;
+
+    const mafiaSelect = document.getElementById('mafia-sell-select');
+    if (mafiaSelect) {
+        let optionsHtml = '<option value="">-- 処分するアイテムを選択 --</option>';
+        let hasItem = false;
+
+        for (let key in inventory) {
+            if (inventory[key] > 0) {
+                let item = ITEM_MASTER[key];
+                let singlePayout = Math.floor((item.price || 0) * 0.2 );
+                optionsHtml += `<option value="${key}">${item.name} (倉庫: ${inventory[key]}個 / 換金単価: $${singlePayout})</option>`;
+                hasItem = true;
+            }
+        }
+
+        if (!hasItem) {
+            optionsHtml = '<option value="">-- 倉庫にアイテムがありません --</option>';
+        }
+        mafiaSelect.innerHTML = optionsHtml;
+    }
+    if (document.getElementById('stock-watch')) {
+        document.getElementById('stock-watch').textContent = storeStock.watch;
+    }
+    if (document.getElementById('stock-ring')) {
+        document.getElementById('stock-ring').textContent = storeStock.ring;
+    }
+    if (document.getElementById('stock-jewelry')) {
+        document.getElementById('stock-jewelry').textContent = storeStock.jewelry;
+    }
+
+    if (document.getElementById('btn-buy-watch-1')) {
+        document.getElementById('btn-buy-watch-1').disabled = (storeStock.watch < 1 || player.gold < 150);
+    }
+    if (document.getElementById('btn-buy-ring-1')) {
+        document.getElementById('btn-buy-ring-1').disabled = (storeStock.ring < 1 || player.gold < 200);
+    }
+    if (document.getElementById('btn-buy-jewelry-1')) {
+        document.getElementById('btn-buy-jewelry-1').disabled = (storeStock.jewelry < 1 || player.gold < 600);
+    }
+}
+
+function renderList(elementId, targetData, isInventory) {
+    const listEl = document.getElementById(elementId);
+    listEl.innerHTML = "";
+    for (let key in targetData) {
+        if (targetData[key] <= 0) continue;
+        const item = ITEM_MASTER[key];
+        const li = document.createElement('li');
+        li.innerHTML = `<span>${item.name} (×${targetData[key]}) ${item.isIllegal?'<span style="color:#ff3366;font-size:11px;">[違法]</span>':''}</span>`;
+
+        const btnContainer = document.createElement('div');
+        btnContainer.style.display = "flex";
+        btnContainer.style.gap = "4px";
+
+        const modes = [{label:'1', amt:1}, {label:'10', amt:10}, {label:'全', amt:'all'}];
+
+        modes.forEach(mode => {
+            const btn = document.createElement('button');
+            btn.textContent = (isInventory ? "並" : "戻") + mode.label;
+            btn.style.padding = "4px 6px";
+            btn.style.fontSize = "12px";
+            if (isInventory) {
+                btn.onclick = () => moveItem(key, inventory, shelf, mode.amt);
+            } else {
+                btn.onclick = () => moveItem(key, shelf, inventory, mode.amt);
+            }
+            btnContainer.appendChild(btn);
+        });
+
+        li.appendChild(btnContainer);
+        listEl.appendChild(li);
+    }
+}
+
+function moveItem(key, from, to, amountType) {
+    let hasAmount = from[key] || 0;
+    if (hasAmount <= 0) return;
+
+    let moveCount = 0;
+    if (amountType === 1) moveCount = 1;
+    else if (amountType === 10) moveCount = Math.min(10, hasAmount);
+    else if (amountType === 'all') moveCount = hasAmount;
+
+    if (from === inventory) {
+        let currentSlots = Object.values(shelf).reduce((a, b) => a + b, 0);
+        let maxSlots = player.shopSize * 20;
+        let availableSlots = maxSlots - currentSlots;
+
+        if (availableSlots <= 0) {
+            addLog("【警告】店舗の棚がいっぱいでこれ以上並べられません。");
+            return;
+        }
+        moveCount = Math.min(moveCount, availableSlots);
+    }
+
+    if (moveCount <= 0) return;
+
+    from[key] -= moveCount;
+    to[key] = (to[key] || 0) + moveCount;
+    updateUI();
+}
+
+function switchTab(tabId) {
+    document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+    event.target.classList.add('active');
+    document.getElementById(tabId).classList.add('active');
+}
+
+function addLog(text) {
+    const logBox = document.getElementById('log');
+    logBox.innerHTML += `<br>${player.day}日目: ${text}`;
+    logBox.scrollTop = logBox.scrollHeight;
+}
+
+function openShop() {
+    let currentSlots = Object.values(shelf).reduce((a, b) => a + b, 0);
+    if (currentSlots === 0) {
+        addLog("棚に商品が1つも並んでいません。開店できません。");
+        return;
+    }
+
+    let minCustomers = player.shopSize * 2 + Math.floor(player.popularity / 5);
+    let customers = minCustomers + Math.floor(Math.random() * 21);
+    let totalSold = 0;
+    let earnings = 0;
+    let browseCount = 0;
+    let hasIllegalOnShelf = false;
+
+    addLog(`【開店】本日は ${customers} 人の客が来店予定。`);
+
+    let buyChance = Math.min(100, 40 + (player.negotiation * 3));
+    let priceMultiplier = 1 + (player.negotiation * 0.03);
+    let maxBuyPerPerson = 1 + Math.floor(player.negotiation / 10);
+
+    for (let i = 0; i < customers; i++) {
+        let buyLimit = 1 + Math.floor(Math.random() * maxBuyPerPerson);
+
+        for (let b = 0; b < buyLimit; b++) {
+            let itemsOnShelf = Object.keys(shelf).filter(k => shelf[k] > 0);
+            if (itemsOnShelf.length === 0) break;
+
+            if (Math.random() * 100 > buyChance) {
+                browseCount++;
+                continue; 
+            }
+
+            let randomKey = itemsOnShelf[Math.floor(Math.random() * itemsOnShelf.length)];
+            shelf[randomKey]--;
+            totalSold++;
+
+            if (ITEM_MASTER[randomKey].isIllegal) {
+                player.illegalSalesCount = (player.illegalSalesCount || 0) + 1;
+            } else {
+                player.legalSalesCount = (player.legalSalesCount || 0) + 1;
+            }
+
+            let finalPrice = Math.floor(ITEM_MASTER[randomKey].price * priceMultiplier);
+            earnings += finalPrice;
+        }
+    }
+
+    for (let key in ITEM_MASTER) {
+        if (ITEM_MASTER[key].isIllegal && (shelf[key] > 0 || inventory[key] > 0)) {
+            hasIllegalOnShelf = true;
+        }
+    }
+
+    player.gold += earnings;
+    player.totalSalesCount += totalSold;
+
+    let logMsg = `営業終了。商品を ${totalSold} 個販売し、<span style="color:#00ffcc">$${earnings}</span> 稼いだ。`;
+    if (browseCount > 0) {
+        logMsg += `（客の冷やかし行為：${browseCount}回）`;
+    }
+    addLog(logMsg);
+
+    if (totalSold > 0) {
+        player.popularity = Math.min(100, player.popularity + Math.floor(totalSold / 2) + 1);
+    } else {
+        player.popularity = Math.max(0, player.popularity - 3);
+    }
+
+    if (hasIllegalOnShelf) {
+        player.alertLevel = Math.min(100, player.alertLevel + 8);
+        addLog("不審な商品の存在が噂されている。警戒度が上昇。");
+    } else {
+        player.alertLevel = Math.max(0, player.alertLevel - 3);
+    }
+
+    let disasterChance = 10 + (player.alertLevel / 5) * 3;
+    if (Math.random() * 100 < disasterChance) {
+        triggerNegativeEvent();
+    }
+    storeStock.watch = Math.min(10, storeStock.watch + Math.floor(Math.random() * 6));
+    storeStock.ring = Math.min(10, storeStock.ring + Math.floor(Math.random() * 4));
+    storeStock.jewelry = Math.min(10, storeStock.jewelry + Math.floor(Math.random() * 2));
+    endOfDay();
+}
+
+function triggerNegativeEvent() {
+    let roll = Math.random();
+    if (roll < 0.3) {
+        if (player.permitDays > 0) {
+            addLog("<span style='color:#00ffcc;'>【イベント】警官隊が店に踏み込んできたが、所持していた営業許可証を提示して事なきを得た！</span>");
+        } else {
+            addLog("<span style='color:#ff3366;'>【イベント】警官隊が襲来！営業許可を得ていなかったため、罰金として所持金の30%を徴収された。</span>");
+            player.gold = Math.max(0, Math.floor(player.gold * 0.7));
+        }
+    } else if (roll < 0.8) {
+        addLog("<span style='color:#ff3366;'>【イベント】敵対ギャングの嫌がらせ！店が荒らされ、人気度が 30 低下した。</span>");
+        player.popularity = Math.max(0, player.popularity - 30);
+    } else if (roll < 0.9) {
+        addLog("<span style='color:#ff3366;'>【イベント】マフィアの下っ端がやってきた！価値のないガラクタを買わされ、借金に上乗せされた。</span>");
+        player.principal += 10000;
+        inventory.junk = (inventory.junk || 0) + 100;
+    } else {
+        addLog("<span style='color:#ff3366;'>【イベント】敵対ギャングの襲撃！暴行を受けて、体力を消耗した。</span>");
+        player.hp = Math.max(0, player.hp - 120);
+    }
+}
+
+function endOfDay() {
+    if (player.permitDays > 0) {
+        player.permitDays--;
+        if (player.permitDays === 0) {
+            addLog("<span style='color:#ff3366;'>【警告】営業許可証の期限が切れた。再び警察の危険に晒される。</span>");
+        }
+    }
+    player.hp = Math.min(player.maxHp, player.hp + 20);
+    if (player.totalSalesCount >= player.level * 100) {
+        document.getElementById('lvl-up-box').style.display = "block";
+    }
+    player.day++;
+    if (player.day > 1 && (player.day - 1) % 30 === 0) {
+        let addedInterest = Math.floor(player.principal * 0.1);
+        player.interest += addedInterest;
+        addLog(`<span style='color:#ff3366;'>【期日】30日が経過。元金の10%（$${addedInterest}）が利息として積み立てられた。</span>`);
+    }
+    if (player.principal + player.interest > 10000000) {
+        alert("借金が膨らみすぎ、マフィアの手によってヘンリクは消されました...。 GAME OVER");
+        location.reload();
+    }
+    if (player.principal <= 0 && player.interest <= 0) {
+        let legal = player.legalSalesCount || 0;
+        let illegal = player.illegalSalesCount || 0;
+        if (illegal === 0 && legal > 0) {
+            alert("【GAME CLEAR - 清廉潔白】\n\n一度も裏の商売に手を染めることなく、地道な努力だけで莫大な借金を完済しました！\nヘンリクはマフィアとの縁を完全に切り、青空の下、堂々と表の世界で新しいお店を構えるために旅立っていきました。");
+        } 
+        else if (legal === 0 && illegal > 0) {
+            alert("【GAME CLEAR - 才能の開花】\n\n売ったものはどれも後ろ暗いものばかり。合法な品など見向きもせず、闇の商売だけで100万ドルを叩き出しました！\nヘンリクはもはやただの債務者ではなく、組織からも一目置かれる売人として、新たな人生を歩み出しました。");
+        } 
+        else {
+            alert("【GAME CLEAR - 自由の身（？）】\n\nおめでとうございます！清濁併せ呑む商売でなんとか借金を完済し、ヘンリクは自由の身になりました！\nマフィアの脅迫から解放された彼は、明日からも貪欲にたくましく色々なものを売って生きていくでしょう。");
+        }
+        location.reload();
+    }
+    updateUI();
+}
+
+function chooseGrow(type) {
+    if (type === 'hp') {
+        player.maxHp += 10;
+        player.hp += 10;
+        addLog("最大体力が 10 上昇した。");
+    } else if (type === 'neg') {
+        player.negotiation += 1;
+        addLog("交渉力が 1 上昇した。商品が売れる確率アップ。");
+    }
+    player.level++;
+    document.getElementById('lvl-up-box').style.display = "none";
+    updateUI();
+}
+
+function explore(area) {
+    let cost = 0;
+    let lootPool = [];
+    if (area === 'grass') { cost = 10; lootPool = ['acorns', 'raspberry', 'sansai', 'harbs', 'chestnut', 'mushroom', 'venison', 'lumber']; }
+    else if (area === 'ruins') { cost = 20; lootPool = ['steel_pipe', 'secondhand_clothes', 'plates', 'stuffed', 'iron_pan', 'chair']; }
+    else if (area === 'house') { cost = 30; lootPool = ['tools', 'stolen_watch', 'stolen_ring', 'stolen_jewelry']; }
+
+    if (player.hp < cost) {
+        addLog("体力が足りません。今日は休むか別のエリアを選んでください。");
+        return;
+    }
+
+    player.hp -= cost;
+    let getCount = Math.floor(Math.random() * 6);
+    if (area === 'grass') { getCount += Math.floor(player.level / 5) + 25; }
+    else if (area === 'ruins') { getCount += Math.floor(player.level / 10) + 15; }
+    else if (area === 'house') { getCount += 2 + Math.floor(Math.random() * 4); }
+    let summary = {};
+    for(let i=0; i<getCount; i++) {
+        let rKey = lootPool[Math.floor(Math.random() * lootPool.length)];
+        inventory[rKey] = (inventory[rKey] || 0) + 1;
+        summary[ITEM_MASTER[rKey].name] = (summary[ITEM_MASTER[rKey].name] || 0) + 1;
+    }
+
+    let gLog = Object.entries(summary).map(([name, count]) => `${name}×${count}`);
+    addLog(`【探索】${area === 'grass' ? '草原' : area === 'ruins' ? '廃墟' : '住宅'}へ行き、体力を ${cost} 消費。[${gLog.join(', ')}] を手に入れた。`);
+
+    if (area === 'house') { 
+      let roll = Math.random();
+      if (roll < 0.9) { 
+          addLog("侵入したことはバレなかったようだ。"); 
+      } else {
+          addLog("侵入したことがバレてしまった！警戒度が上昇した。");
+          player.alertLevel = Math.min(100, player.alertLevel + 10);
+      }
+	}
+    updateUI();
+}
+
+function buyItem(type, key, price, amount = 1) {
+    let totalCost = price * amount;
+    if (type === 'wholesale') {
+        if (player.gold < totalCost) { addLog("資金が足りません。"); return; }
+        player.gold -= totalCost;
+        inventory[key] = (inventory[key] || 0) + amount;
+        addLog(`問屋から ${ITEM_MASTER[key].name} を ${amount} 個 $${totalCost} で購入。`);
+    } else if (type === 'mafia') {
+        player.principal += totalCost;
+        inventory[key] = (inventory[key] || 0) + amount;
+        player.alertLevel = Math.min(100, player.alertLevel + 10);
+        addLog(`マフィアから ${ITEM_MASTER[key].name} を仕入れた。代金 $${totalCost} は元金に上乗せされ、警戒度が上昇した。`);
+    } else if (type === 'limited') {
+        let availableStock = storeStock[key] || 0;
+        if (availableStock < amount) {
+            addLog(`【仕入失敗】${ITEM_MASTER[key].name}の在庫が足りません（現在のブローカー在庫: ${availableStock}個）。`);
+            return;
+        }
+        if (player.gold < totalCost) { 
+            addLog("資金が足りません。"); 
+            return; 
+        }
+        player.gold -= totalCost;
+        storeStock[key] -= amount;
+        inventory[key] = (inventory[key] || 0) + amount;
+        addLog(`ブローカーから ${ITEM_MASTER[key].name} を ${amount} 個 $${totalCost} で購入。`);
+    }
+    updateUI();
+}
+
+function craftItem(recipeKey) {
+    const recipe = CRAFT_RECIPES[recipeKey];
+    if (!recipe) return;
+
+    for (let matKey in recipe.materials) {
+        let requiredAmount = recipe.materials[matKey];
+        let haveAmount = inventory[matKey] || 0;
+
+        if (haveAmount < requiredAmount) {
+            addLog(`【加工失敗】素材が足りません。${ITEM_MASTER[matKey].name} があと ${requiredAmount - haveAmount} 個必要です。`);
+            return;
+        }
+    }
+
+    for (let matKey in recipe.materials) {
+        inventory[matKey] -= recipe.materials[matKey];
+    }
+
+    inventory[recipeKey] = (inventory[recipeKey] || 0) + 1;
+
+    addLog(`【加工】素材を消費して ${recipe.name} を1個作成した！`);
+    updateUI();
+}
+
+function dayOff(){
+	player.hp = player.maxHp;
+	addLog("今日は店を休みにした。");
+	endOfDay();
+}
+
+function payDebt(amount) {
+    if (player.gold < amount) { addLog("返済する現金が足りません。"); return; }
+  	  player.gold -= amount;
+  	  let remain = amount;
+
+  	  if (player.interest > 0) {
+		    if (player.interest >= remain) {
+			    player.interest -= remain;
+			    remain = 0;
+		    } else {
+			    remain -= player.interest;
+		        player.interest = 0;
+		    }
+	    }
+		if (remain > 0 && player.principal > 0) {
+	  	    player.principal = Math.max(0, player.principal - remain);
+		}
+	addLog(` $${amount} を返済した。`);
+	updateUI();
+}
+
+function incurDebt(amount){
+	player.principal += amount;
+	player.gold += amount;
+	addLog(` $${amount} を借りた。`);
+	updateUI();
+}
+
+function upgradeShop() {
+    let cost = player.shopSize * 2000;
+    if (player.gold < cost) return;
+    player.gold -= cost;
+    player.shopSize++;
+    addLog(`工務店に依頼し、店を改装した（規模: ${player.shopSize}）。棚のスロットが20増加。`);
+    updateUI();
+}
+
+function buyInfo() {
+    if (player.gold < 10000) return;
+    player.gold -= 10000;
+    player.alertLevel = 0;
+    addLog("情報屋に裏金を掴ませ、警察の捜査対象からヘンリクの名前を消させた（警戒度が0になった）。");
+    updateUI();
+}
+
+function buyPermit() {
+    if (player.gold < 20000) return;
+    player.gold -= 20000;
+    player.permitDays = (player.permitDays || 0) + 30;
+    addLog("金に物を言わせて営業許可証を購入した。30日間、警察の取り締まりを回避できる。");
+    updateUI();
+}
+
+function sellToMafia(amount) {
+    const mafiaSelect = document.getElementById('mafia-sell-select');
+    if (!mafiaSelect) return;
+
+    let itemKey = mafiaSelect.value;
+    if (!itemKey) {
+        alert("処分するアイテムをプルダウンから選択してください。");
+        return;
+    }
+
+    let currentAmount = inventory[itemKey] || 0;
+    if (currentAmount <= 0) return;
+
+    if (amount === 'all' || amount > currentAmount) {
+        amount = currentAmount;
+    }
+
+    let item = ITEM_MASTER[itemKey];
+    let totalPrice = (item.price || 0) * amount;
+    let payout = Math.floor(totalPrice * 0.2);
+
+    inventory[itemKey] -= amount;
+    if (inventory[itemKey] <= 0) {
+        delete inventory[itemKey];
+    }
+
+    player.gold += payout;
+    addLog(`【現金化】マフィアの事務所に足を運び、「${item.name}」を ${amount} 個手渡した。 $${payout} で買い叩かれた。`);
+
+    updateUI();
+}
+
+function exportSaveString() {
+    const saveData = {
+        player: player,
+        inventory: inventory,
+        shelf: shelf,
+        storeStock: storeStock
+    };
+
+    const jsonString = JSON.stringify(saveData);
+    const encryptedString = btoa(encodeURIComponent(jsonString));
+
+    addLog("【セーブ】以下の暗号化文字列を大切に保管してください：");
+    console.log(encryptedString); // デバッグ用
+
+    alert("セーブデータ（暗号化文字列）を発行しました。OKを押すと文字列が表示されますので、コピーして保存してください。");
+    prompt("セーブコード:", encryptedString);
+}
+
+function importSaveString(encryptedString) {
+    if (!encryptedString) {
+        addLog("【ロード失敗】セーブコードが空です。");
+        return;
+    }
+
+    try {
+        const jsonString = decodeURIComponent(atob(encryptedString));
+        const saveData = JSON.parse(jsonString);
+
+        if (saveData.player) player = saveData.player;
+        if (saveData.inventory) inventory = saveData.inventory;
+        if (saveData.shelf) shelf = saveData.shelf;
+        if (saveData.storeStock) storeStock = saveData.storeStock;
+
+        addLog("【ロード成功】データを正常に読み込みました。");
+        updateUI();
+
+    } catch (error) {
+        alert("セーブデータの読み込みに失敗しました。コードが正しいか確認してください。");
+        addLog("【エラー】不正なセーブコード、またはデータの破損。");
+    }
+}
+
+updateUI();
+</script>
+</body>
+</html>
